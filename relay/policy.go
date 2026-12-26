@@ -168,12 +168,12 @@ func intersect(rules []Rule, n int, context, out int) (effective, error) {
 }
 
 type candidate struct {
-	item             Endpoint
-	exp, bound, rank *big.Rat
+	item       Endpoint
+	exp, bound *big.Rat
 }
 
 func cheaper(a, b candidate) bool {
-	c := a.rank.Cmp(b.rank)
+	c := a.exp.Cmp(b.exp)
 	return c < 0 || c == 0 && a.item.Slug < b.item.Slug
 }
 func (e effective) evaluate(x Endpoint, q Chat, w Work) (candidate, string) {
@@ -209,11 +209,6 @@ func (e effective) evaluate(x Endpoint, q Chat, w Work) (candidate, string) {
 		rates[k] = m
 	}
 	c.exp, c.bound = costs(rates, w, q.Max)
-	// Keep the original equal-token ranking unless this model opts into workload pricing.
-	c.rank = new(big.Rat).Add(rates["prompt"], rates["completion"])
-	if registered[q.Model].RequestCost {
-		c.rank = c.exp
-	}
 	if e.spend != nil && c.bound.Cmp(e.spend) > 0 {
 		return c, "spend"
 	}

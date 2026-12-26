@@ -16,8 +16,8 @@ type definition struct {
 	Caps         []string `json:"caps"`
 	Route        string   `json:"route"`
 	Scope        string   `json:"scope"`
-	Pin          string   `json:"pin"` // external study reference, never a dispatch instruction
-	RequestCost  bool     `json:"request_cost"`
+	Pin          string   `json:"pin"`          // external study reference, never a dispatch instruction
+	RequestCost  bool     `json:"request_cost"` // Deprecated. All models use request cost regardless of this value.
 	UnknownQuant []string `json:"unknown_quant"`
 }
 

@@ -69,3 +69,67 @@ func TestRequestRanking(t *testing.T) {
 		})
 	}
 }
+
+// Exercise the final wire decision with and without the legacy registry flag.
+// The same metadata must allow a different winning variant on the next request.
+func TestRequestRankingOnWire(t *testing.T) {
+	const fresh = "example/fresh"
+	ids := []string{fresh}
+	for id := range registered {
+		ids = append(ids, id)
+	}
+	for _, id := range ids {
+		t.Run(id, func(t *testing.T) {
+			if id == fresh {
+				registered[id] = definition{Canonical: id + "-20250101", Route: "test", Caps: []string{"1", "1", "1"}, Scope: "operator"}
+				defer delete(registered, id)
+			}
+			c, err := config(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := func(x any) meta {
+				b, _ := json.Marshal(map[string]any{"data": x})
+				m, err := document(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return m
+			}
+			offer := func(tag, in, out string) any {
+				v := endpoint(tag, in, out, "0.000000001")
+				v["model_id"] = id
+				v["name"] = strings.Split(tag, "/")[0] + " | " + c.canonical
+				return v
+			}
+			rows := []any{
+				offer("a/fp4", "0.000000001", "0.000000070"),
+				offer("a/fp8", "0.000000018", "0.000000022"),
+				offer("b/fp4", "0.000000040", "0.000000010"),
+			}
+			s, err := c.snapshot(doc([]any{map[string]any{"id": id, "canonical_slug": c.canonical}}), doc(map[string]any{"id": id, "endpoints": rows}), doc(rows), time.Now().Unix())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tc := range []struct {
+				size, max int
+				want      []string
+			}{
+				{1, 10, []string{"a/fp4", "b/fp4"}},
+				{1, 1024, []string{"b/fp4", "a/fp8"}},
+				{4096, 1024, []string{"a/fp4", "b/fp4"}},
+			} {
+				body, _ := json.Marshal(map[string]any{"model": id, "max_tokens": tc.max, "messages": []any{map[string]string{"role": "user", "content": strings.Repeat("x", tc.size)}}})
+				result, err := c.build(body, s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wire, err := document(result.Wire)
+				p := obj(wire["provider"])
+				if err != nil || !reflect.DeepEqual(result.Providers(), tc.want) || !reflect.DeepEqual(p["only"], p["order"]) || p["allow_fallbacks"] != false {
+					t.Fatalf("size=%d max=%d got %v, want %v", tc.size, tc.max, result.Providers(), tc.want)
+				}
+			}
+		})
+	}
+}
