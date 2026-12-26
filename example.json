@@ -1,0 +1,13 @@
+{
+  "Enabled": false,
+  "Route": "internal-fixed-chat",
+  "Account": "fixture",
+  "Revision": "policy-v1",
+  "Model": "example/fixed",
+  "Count": 3,
+  "Capacity": 8,
+  "TTLSeconds": 60,
+  "Operator": {"Spend":"0.05","Context":65536,"Output":8192,"Provider":{"max_price":{"prompt":1,"completion":5},"data_collection":"deny","zdr":true}},
+  "AccountRule":{"Provider":{"ignore":["blocked"],"quantizations":["fp16","bf16"]}},
+  "Callers":{"one":{},"two":{"Provider":{"only":["b","c"]}}}
+}

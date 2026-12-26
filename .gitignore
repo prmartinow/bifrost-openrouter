@@ -1,0 +1,12 @@
+.deps/
+.env*
+*.key
+*.crt
+*.pem
+*.log
+*.db
+*.sqlite*
+*.out
+*.test
+/bin/
+/quotes
