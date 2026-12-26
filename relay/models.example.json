@@ -3,6 +3,7 @@
     "canonical": "example/standard-20250101",
     "caps": ["0.14", "0.48", "0.082"],
     "route": "fixed-standard",
+    "request_cost": true,
     "scope": "operator"
   }
 }

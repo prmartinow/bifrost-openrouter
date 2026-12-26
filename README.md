@@ -81,8 +81,10 @@ identity only when known. Order alone cannot establish the serving provider.
 [relay](relay) is a separate final-hop implementation. Its embedded
 `models.json` is empty. Prepare a private build overlay using
 [models.example.json](relay/models.example.json). Caps are input, output and
-cache read in that order. Bind model constants, canonical names, route
-identities and spend limits to reviewed policy. Keep the alternate model
+cache read in that order. Enable `request_cost` for ranking by the estimated request cost. The default
+keeps the legacy equal-token ordering. Implicit caching assumes zero hits
+when there is no trusted forecast.
+Bind model constants, canonical names, route identities and spend limits to reviewed policy. Keep the alternate model
 disabled unless its explicit safety-retention exception has been reviewed.
 The dedicated model has a separate selector. Scope labels do not grant access.
 

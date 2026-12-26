@@ -17,6 +17,7 @@ type definition struct {
 	Route        string   `json:"route"`
 	Scope        string   `json:"scope"`
 	Pin          string   `json:"pin"` // external study reference, never a dispatch instruction
+	RequestCost  bool     `json:"request_cost"`
 	UnknownQuant []string `json:"unknown_quant"`
 }
 

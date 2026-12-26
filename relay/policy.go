@@ -209,8 +209,11 @@ func (e effective) evaluate(x Endpoint, q Chat, w Work) (candidate, string) {
 		rates[k] = m
 	}
 	c.exp, c.bound = costs(rates, w, q.Max)
-	// Fixed equal input/output baseline until reviewed application forecasts exist.
+	// Keep the original equal-token ranking unless this model opts into workload pricing.
 	c.rank = new(big.Rat).Add(rates["prompt"], rates["completion"])
+	if registered[q.Model].RequestCost {
+		c.rank = c.exp
+	}
 	if e.spend != nil && c.bound.Cmp(e.spend) > 0 {
 		return c, "spend"
 	}
