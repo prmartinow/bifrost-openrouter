@@ -105,7 +105,11 @@ go run ./cmd/quotes publisher/model
 Use a MartLLM model ID. This prints JSON lines from public metadata with a UTC
 timestamp, or an explicit unavailable record and nonzero exit. The observer
 accepts current offers with consistent per-token and per-million prices,
-including cache reads and writes. It never uses an API key or sends prompts.
+including cache reads. If both cache-write fields are absent, the observer
+sets `write_unknown: true` and omits the write rate. A partial pair or
+contradiction invalidates the quote. An explicit zero remains zero.
+Use `martllm.Current` for complete quotes and `martllm.Observe` for history.
+Neither uses an API key or sends prompts.
 
 MartLLM supports [price ordering and input/output limits](https://martllm.com/docs/models-and-routing).
 Its [offers](https://martllm.com/docs/offers) do not establish three independently

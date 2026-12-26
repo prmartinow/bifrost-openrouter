@@ -18,7 +18,7 @@ func main() {
 	out := json.NewEncoder(os.Stdout)
 	code := 0
 	for _, id := range os.Args[1:] {
-		q, err := martllm.Current(context.Background(), id)
+		q, err := martllm.Observe(context.Background(), id)
 		var record any = q
 		if err != nil {
 			code = 1

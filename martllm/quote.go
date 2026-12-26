@@ -15,13 +15,14 @@ import (
 )
 
 type Quote struct {
-	Model    string    `json:"model"`
-	Observed time.Time `json:"observed_utc"`
-	Basis    string    `json:"basis"`
-	Input    string    `json:"input_usd_per_million"`
-	Output   string    `json:"output_usd_per_million"`
-	Read     string    `json:"read_usd_per_million"`
-	Write    string    `json:"write_usd_per_million"`
+	Model        string    `json:"model"`
+	Observed     time.Time `json:"observed_utc"`
+	Basis        string    `json:"basis"`
+	Input        string    `json:"input_usd_per_million"`
+	Output       string    `json:"output_usd_per_million"`
+	Read         string    `json:"read_usd_per_million"`
+	Write        string    `json:"write_usd_per_million,omitempty"`
+	WriteUnknown bool      `json:"write_unknown,omitempty"`
 }
 
 var unavailable = errors.New("no verifiable current marketplace quote")
@@ -30,6 +31,16 @@ var decimal = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})(\.[0-9]{1,24})?$`)
 
 // Current performs only a credential-free GET on a fixed origin.
 func Current(ctx context.Context, id string) (Quote, error) {
+	q, err := Observe(ctx, id)
+	if q.WriteUnknown {
+		return Quote{}, unavailable
+	}
+	return q, err
+}
+
+// Observe is for price history only. If both representations of the cache
+// write price are absent, it records a partial quote. Current stays strict.
+func Observe(ctx context.Context, id string) (Quote, error) {
 	return current(ctx, id, nil)
 }
 
@@ -73,6 +84,9 @@ func parse(id string, b []byte) (Quote, error) {
 	}
 	var rates [4]string
 	for i, pair := range [][2]string{{"input_usd", "prompt"}, {"output_usd", "completion"}, {"cache_read_usd", "input_cache_read"}, {"cache_write_usd", "input_cache_write"}} {
+		if pair[0] == "cache_write_usd" && p[pair[0]] == nil && p[pair[1]] == nil {
+			continue
+		}
 		million := string(p[pair[0]])
 		var token string
 		if !decimal.MatchString(million) || json.Unmarshal(p[pair[1]], &token) != nil || !decimal.MatchString(token) {
@@ -85,5 +99,5 @@ func parse(id string, b []byte) (Quote, error) {
 		}
 		rates[i] = million
 	}
-	return Quote{id, time.Now().UTC(), "offers_now", rates[0], rates[1], rates[2], rates[3]}, nil
+	return Quote{Model: id, Observed: time.Now().UTC(), Basis: "offers_now", Input: rates[0], Output: rates[1], Read: rates[2], Write: rates[3], WriteUnknown: rates[3] == ""}, nil
 }

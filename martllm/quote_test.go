@@ -1,6 +1,7 @@
 package martllm
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -35,5 +36,27 @@ func TestReadOnly(t *testing.T) {
 	q, e := current(t.Context(), "sample/chat", rt)
 	if e != nil || calls != 1 || q.Input != "0.012345" || q.Write != "0.3" || q.Read != "0.001" || q.Output != "2" {
 		t.Fatalf("quote %+v, calls %d, error %v", q, calls, e)
+	}
+}
+
+func TestCacheWriteEvidence(t *testing.T) {
+	const perMillion = `,"cache_write_usd":0.3`
+	const perToken = `,"input_cache_write":"0.0000003"`
+	without := strings.Replace(sample, perMillion, "", 1)
+	partial := strings.Replace(without, perToken, "", 1)
+	q, err := parse("sample/chat", []byte(partial))
+	data, _ := json.Marshal(q)
+	if err != nil || !q.WriteUnknown || q.Write != "" || q.Read != "0.001" || strings.Contains(string(data), "write_usd_per_million") || !strings.Contains(string(data), `"write_unknown":true`) {
+		t.Fatalf("missing write treated as priced: %s", data)
+	}
+	for _, bad := range []string{without, strings.Replace(sample, perToken, "", 1), strings.Replace(sample, "0.0000003", "0.0000004", 1), strings.Replace(sample, "0.3,", "null,", 1)} {
+		if _, e := parse("sample/chat", []byte(bad)); e == nil {
+			t.Fatal("unverified write rate accepted")
+		}
+	}
+	zero := strings.NewReplacer("0.3,", "0,", "0.0000003", "0").Replace(sample)
+	q, err = parse("sample/chat", []byte(zero))
+	if err != nil || q.WriteUnknown || q.Write != "0" {
+		t.Fatal("explicit zero lost")
 	}
 }
