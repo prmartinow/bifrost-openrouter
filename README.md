@@ -49,6 +49,17 @@ The fixtures simulate seller availability. They cannot certify remote routing.
    Unix seconds for AsOf. Unknown prices, ambiguous endpoints, expired data
    and empty eligibility fail closed. Keep policy revisions distinct.
 
+For a shared service, set `PreloadedOnly` to true and allocate at least one
+cache slot per configured caller. Have the trusted host call
+`svc.RefreshCatalog(ctx, caller)` at startup and on its refresh schedule
+before expiry, outside the inference handler. Give each read a bounded
+context. A chat never starts or waits for a refresh in this mode. Its
+authorization and bearer checks must also use local state. A cold, expired,
+failed or empty scope denies dispatch. A replacement invalidates outstanding
+tickets for the previous snapshot. Continue to enforce account withdrawal
+and atomic reservations independently of catalog freshness. Existing
+configurations without this option retain on-demand lookup.
+
 Example body for the enabled synthetic route
 
 ```json

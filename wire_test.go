@@ -114,6 +114,9 @@ func setup(t *testing.T, mode string) *fixture {
 	if _, err := New(cfg, deps); err == nil {
 		t.Fatal("enabled by default")
 	}
+	if strings.HasPrefix(mode, "preload") {
+		cfg = bytes.Replace(cfg, []byte(`"Enabled": false`), []byte(`"Enabled": false, "PreloadedOnly": true`), 1)
+	}
 	p, e := New(bytes.Replace(cfg, []byte("false"), []byte("true"), 1), deps)
 	if e != nil {
 		t.Fatal(e)
@@ -144,6 +147,14 @@ func setup(t *testing.T, mode string) *fixture {
 		r.Body = io.NopCloser(bytes.NewReader(b))
 		if mode == "expire" {
 			f.now.Add(60)
+		}
+		if mode == "preload-replace" {
+			f.Lock()
+			f.endpoints = []Endpoint{}
+			f.Unlock()
+			if err := (&Service{plugin: p}).RefreshCatalog(context.Background(), "one"); err != nil {
+				t.Error(err)
+			}
 		}
 		guard.ServeHTTP(w, r)
 		if mode == "repeat" {

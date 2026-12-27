@@ -24,7 +24,7 @@ import (
 )
 
 type Config struct {
-	Enabled                         bool
+	Enabled, PreloadedOnly          bool
 	Route, Model, Account, Revision string
 	Count, Capacity, TTLSeconds     int
 	Operator, AccountRule           Rule
@@ -41,10 +41,11 @@ type Dependencies struct {
 	Bind func(Scope, string) bool
 }
 type Plugin struct {
-	cfg     Config
-	deps    Dependencies
-	cache   cache
-	tickets sync.Map
+	cfg       Config
+	deps      Dependencies
+	cache     cache
+	tickets   sync.Map
+	preloaded map[string]*catalogSlot
 }
 
 var _ s.LLMPlugin = (*Plugin)(nil)
@@ -57,7 +58,20 @@ func New(config []byte, d Dependencies) (*Plugin, error) {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Plugin{cfg: c, deps: d, cache: cache{entries: map[Scope]*entry{}, reader: d.Catalog, now: d.Now, ttl: time.Duration(c.TTLSeconds) * time.Second, capacity: c.Capacity}}, nil
+	p := &Plugin{cfg: c, deps: d, cache: cache{entries: map[Scope]*entry{}, reader: d.Catalog, now: d.Now, ttl: time.Duration(c.TTLSeconds) * time.Second, capacity: c.Capacity}}
+	if c.PreloadedOnly {
+		if len(c.Callers) > c.Capacity {
+			return nil, denied
+		}
+		p.preloaded = make(map[string]*catalogSlot, len(c.Callers))
+		for caller := range c.Callers {
+			if caller == "" {
+				return nil, denied
+			}
+			p.preloaded[caller] = new(catalogSlot)
+		}
+	}
+	return p, nil
 }
 
 type privateKey struct{}
@@ -70,7 +84,7 @@ type ticket struct {
 	once, armed  atomic.Bool
 	expected     any
 	nonce        string
-	snap         Snapshot
+	snap         *Snapshot
 	plan         selection
 	mu           sync.Mutex
 }
@@ -182,12 +196,12 @@ func (p *Plugin) PreRequestHook(ctx *s.BifrostContext, r *s.BifrostRequest) erro
 	if r.RequestType != s.ChatCompletionRequest || r.ChatRequest == nil || digest(r.ChatRequest) != t.input {
 		return nil
 	}
-	snap, e := p.cache.get(ctx, t.scope)
+	snap, e := p.catalog(ctx, t.scope)
 	if e != nil {
 		return nil
 	}
 	c := p.cfg
-	sel, e := pick(snap, t.chat, t.work, []Rule{c.Operator, c.AccountRule, c.Callers[t.scope.Caller]}, c.Count)
+	sel, e := pick(*snap, t.chat, t.work, []Rule{c.Operator, c.AccountRule, c.Callers[t.scope.Caller]}, c.Count)
 	sel.AgeSeconds = p.deps.Now().Unix() - snap.AsOf
 	t.mu.Lock()
 	t.plan = sel
@@ -227,7 +241,7 @@ func (p *Plugin) PreLLMHook(ctx *s.BifrostContext, r *s.BifrostRequest) (*s.Bifr
 	if t == nil {
 		return r, nil, nil
 	}
-	if t.p != p || t.expected == nil || r.RequestType != s.ChatCompletionRequest || r.ChatRequest == nil || digest(r.ChatRequest) != t.ready || ctx.Value(s.BifrostContextKeyPassthroughExtraParams) != true || unsafeOverrides(ctx) || !p.cache.fresh(t.snap) || !t.armed.CompareAndSwap(false, true) {
+	if t.p != p || t.expected == nil || r.RequestType != s.ChatCompletionRequest || r.ChatRequest == nil || digest(r.ChatRequest) != t.ready || ctx.Value(s.BifrostContextKeyPassthroughExtraParams) != true || unsafeOverrides(ctx) || !p.current(t.snap) || !t.armed.CompareAndSwap(false, true) {
 		return r, &s.LLMPluginShortCircuit{Error: bad()}, nil
 	}
 	p.tickets.Store(t.nonce, t)
@@ -256,7 +270,7 @@ func (p *Plugin) Guard(target string) (http.Handler, error) {
 		b, e := io.ReadAll(io.LimitReader(r.Body, limit+1))
 		x, err := parse(b)
 		auth := r.Header.Get("Authorization")
-		if !strings.HasPrefix(auth, "Bearer ") || len(auth) <= 7 || e != nil || err != nil || !reflect.DeepEqual(x, t.expected) || !p.cache.fresh(t.snap) || !p.deps.Bind(t.scope, auth) {
+		if !strings.HasPrefix(auth, "Bearer ") || len(auth) <= 7 || e != nil || err != nil || !reflect.DeepEqual(x, t.expected) || !p.current(t.snap) || !p.deps.Bind(t.scope, auth) {
 			reject()
 			return
 		}
